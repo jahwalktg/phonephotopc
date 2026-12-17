@@ -1,1 +1,1 @@
-{ "database": { "rules": "database.rules.json" }, "hosting": { "public": "_old", "headers": [{ "source": "**", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "Cache-Control", "value": "no-cache" }] }] } }
+{ "database": { "rules": "database.rules.json" }, "hosting": { "public": "_old", "redirects": [{ "source": "/**", "destination": "https://jahwalktg.github.io/jahwal-handoff/", "type": 302 }] } }
