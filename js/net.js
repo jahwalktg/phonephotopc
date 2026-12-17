@@ -6,6 +6,9 @@ const Net = (() => {
   const seal = (u, k) => { const n = nacl.randomBytes(24), c = nacl.secretbox(u, n, k), o = new Uint8Array(24 + c.length); o.set(n); o.set(c, 24); return o; };
   const open = (u, k) => { const r = nacl.secretbox.open(u.subarray(24), u.subarray(0, 24), k); if (!r) throw new Error('lock'); return r; };
   const digits = (a, b) => { const h = nacl.hash(te.encode(a + '|' + b)); return String(((h[0] << 8 | h[1]) % 90) + 10); };
+  /* 두 기기의 바깥 주소(IPv4)를 견줌: same 같은 인터넷 · diff 다른 인터넷(LTE 등) · '' 모름 */
+  const outer = s => new Set([...s.matchAll(/a=candidate:\S+ \d+ \S+ \d+ (\d+\.\d+\.\d+\.\d+) \d+ typ srflx/g)].map(m => m[1]));
+  const where = (a, b) => { const x = outer(a), y = outer(b); return !x.size || !y.size ? '' : [...x].some(i => y.has(i)) ? 'same' : 'diff'; };
   const gathered = pc => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
 
   /* 이어진 통로: send(글|바이트) · onmsg · onclose · chunk · kind */
@@ -24,7 +27,7 @@ const Net = (() => {
     P.path = async () => { let L, R; const s = await pc.getStats(); s.forEach(x => { if (x.type === 'candidate-pair' && x.state === 'succeeded' && (x.nominated || x.selected)) { L = s.get(x.localCandidateId); R = s.get(x.remoteCandidateId); } }); return L && R ? (L.candidateType === 'host' && R.candidateType === 'host' ? '같은 네트워크에서 바로' : '인터넷을 지나 기기끼리 바로') + ` (${L.candidateType}/${R.candidateType})` : '기기끼리 바로'; };
     return P;
   }
-  function relay(id, me, key, S = Sig) {
+  function relay(id, me, key, S = Sig, at = '') {
     const P = { kind: 'relay', chunk: 480000, onmsg: null, onclose: null, dead: false }, hold = []; let out = 0, got = 0, line = Promise.resolve(), ch = null, cb = null;
     const die = () => { if (P.dead) return; P.dead = true; ch?.stop(); P.onclose?.(); };
     Object.defineProperty(P, 'onmsg', { get: () => cb, set: f => { cb = f; while (cb && hold.length) cb(hold.shift()); } });
@@ -36,7 +39,7 @@ const Net = (() => {
       if (P.dead) throw new Error('closed'); const b = typeof d === 'string' ? te.encode(d) : d, u = new Uint8Array(6 + b.length); new DataView(u.buffer).setUint32(0, ++out); u[4] = me === 'pc' ? 1 : 2; u[5] = typeof d === 'string' ? 1 : 0; u.set(b, 6);
       try { await ch.push(seal(u, key)); } catch (e) { die(); throw e; }
     }));
-    P.close = () => { S.close(id); die(); }; P.path = async () => '잠근 채 중계 서버를 거쳐';
+    P.close = () => { S.close(id); die(); }; P.path = async () => '잠근 채 중계 서버를 거쳐' + (at === 'same' ? ' (이 와이파이가 기기끼리 바로 잇는 것을 막고 있어요)' : '');
     return P;
   }
 
@@ -46,7 +49,7 @@ const Net = (() => {
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); const offer = pc.localDescription.sdp;
     const ttl = await Sig.create(id, b64(seal(te.encode(offer), key))); if (stop) return;
     onqr(`${base}#${id}.${b64(key)}${flag && '.' + flag}`, ttl); let answer = '', claimed = false, off = null;
-    const fin = (kind) => { if (done || stop) return; done = true; off?.(); const P = kind === 'direct' ? direct(pc, dc) : relay(id, 'pc', key); if (kind !== 'direct') pc.close(); if (!test) Sig.count(kind, 1); if (kind === 'direct') Sig.direct(id, 'pc'); onready(P, digits(offer, answer)); };
+    const fin = (kind) => { if (done || stop) return; done = true; off?.(); const P = kind === 'direct' ? direct(pc, dc) : relay(id, 'pc', key, Sig, where(offer, answer)); if (kind !== 'direct') pc.close(); if (!test) Sig.count(kind, 1); if (kind === 'direct') Sig.direct(id, 'pc'); onready(P, digits(offer, answer)); };
     dc.binaryType = 'arraybuffer'; dc.onmessage = () => fin('direct'); // 폰이 첫 인사를 보낸 길만 따른다(두 길이 엇갈리지 않게)
     off = Sig.watch(id, async r => {
       if (done || stop) return; if (r.claimed && !claimed) { claimed = true; onclaim(); }
@@ -62,11 +65,11 @@ const Net = (() => {
     const pc = new RTCPeerConnection({ iceServers: ICE }), ch = new Promise(ok => { pc.ondatachannel = e => { const d = e.channel; d.readyState === 'open' ? ok(d) : d.onopen = () => ok(d); }; });
     await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
     const answer = pc.localDescription.sdp; if (force) pc.close(); await S.answer(id, b64(seal(te.encode(answer), key))); const num = digits(offer, answer);
-    const dc = force ? null : await Promise.race([ch, sleep(10000)]);
+    const dc = force ? null : await Promise.race([ch, sleep(where(offer, answer) === 'same' ? 7000 : 10000), new Promise(no => { pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') no(null); }; })]);
     if (dc) { S.direct(id, 'ph'); return { pipe: direct(pc, dc), num, flag }; }
-    // 같은 와이파이로 안 이어지면 폰에서 물어본다(d = 이번 달 중계 쉼)
-    pc.close(); if (!force && (flag === 'd' || !await onask(() => S.close(id)))) { S.close(id); throw Object.assign(new Error('nodirect'), { code: flag === 'd' ? 'd' : 'w' }); }
-    await S.relay(id); return { pipe: relay(id, 'ph', key, S), num, flag };
+    // 안 이어지면: 같은 인터넷인데 막힌 것이면 바로 중계로, 아니면 폰에서 물어본다(d = 이번 달 중계 쉼)
+    pc.close(); const at = where(offer, answer); if (!force && (flag === 'd' || !await onask(at, () => S.close(id)))) { S.close(id); throw Object.assign(new Error('nodirect'), { code: flag === 'd' ? 'd' : 'w', at }); }
+    await S.relay(id); return { pipe: relay(id, 'ph', key, S, at), num, flag };
   }
   /* 점검: 밖에서 보이는 주소를 얻는가(= 다른 망과 바로 이을 수 있는가) */
   async function probe() { const pc = new RTCPeerConnection({ iceServers: ICE }); let hit = false; pc.onicecandidate = e => { if (e.candidate && / typ srflx /.test(e.candidate.candidate)) hit = true; }; pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); pc.close(); return hit; }
@@ -81,5 +84,5 @@ const Net = (() => {
       })()]);
     } catch (e) { console.warn('loop', e); return 0; } finally { Sig.count('mb', 1); H?.cancel(); A?.close(); await sleep(300); S.end(); }
   }
-  return { host, join, probe, loop };
+  return { host, join, probe, loop, where };
 })();

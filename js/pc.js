@@ -11,13 +11,13 @@ function first() {
     $('div', { class: 'row' }, btn('폰 사진 받기', start, 'p big'), btn('우리 PC에서 되는지 점검', () => { location.hash = 'check'; }, 'big')), files.length ? $('div', { class: 'row' }, btn(`받아 둔 사진 ${files.length}장 보기`, list)) : null),
     $('section', { class: 'how' }, $('h2', { textContent: '이렇게 써요' }), $('ol', {}, ...HOW.map((h, i) => $('li', {}, $('b', {}, $('span', { class: 'n', textContent: i + 1 }), h[0]), $('span', { class: 't', textContent: h[1] })))),
       more('쓰기 전에 알아 두세요', ['이용자·참여자 얼굴이나 서류가 찍힌 사진은 기관의 개인정보 기준에 맞게 다뤄 주세요. 공용 PC라면 다 쓴 뒤 내려받은 파일을 지우세요.', '받은 사진은 이 화면에만 있습니다. 창을 닫으면 사라지니 먼저 저장하세요.', '한 번에 50장, 한 장에 100MB까지입니다. 영상은 보내지 못합니다.', '「원본 그대로」로 보내면 찍은 날짜와 위치 정보도 함께 옵니다. 위치를 빼려면 폰에서 「JPG로 바꿔서」를 고르세요.', 'QR은 한 번만, 5분 동안 쓸 수 있습니다. 다른 사람에게 QR 화면을 찍어 보내지 마세요.']),
-      more('잘 안 될 때', ['폰에서 사진을 고르거나 보내는 동안 화면을 끄거나 다른 앱으로 가면 끊길 수 있어요. 새 QR로 이어서 보내면 됩니다.', '같은 와이파이인데 안 이어지면 손님용 와이파이가 아닌지 봐 주세요. 기기끼리 잇는 것을 막아 둔 곳이 많아요.', '와이파이를 쓸 수 없으면 폰 화면의 「와이파이 없이 잇기」를 누르세요. 한 번에 300MB까지 보낼 수 있어요.', '사진이 PC에서 안 열리면 폰에서 「JPG로 바꿔서」를 골라 다시 보내 주세요.', '계속 안 되면 「우리 PC에서 되는지 점검」을 누르고, 결과를 복사해 전산 담당이나 만든 사람에게 보내 주세요.'])));
+      more('잘 안 될 때', ['폰에서 사진을 고르거나 보내는 동안 화면을 끄거나 다른 앱으로 가면 끊길 수 있어요. 새 QR로 이어서 보내면 됩니다.', '같은 와이파이여도 기관·손님용 와이파이는 기기끼리 바로 잇는 것을 막아 둔 곳이 있어요. 그때는 저절로 잠근 채 중계로 이어집니다.', '와이파이를 쓸 수 없으면 폰 화면의 「와이파이 없이 잇기」를 누르세요. 한 번에 300MB까지 보낼 수 있어요.', '사진이 PC에서 안 열리면 폰에서 「JPG로 바꿔서」를 골라 다시 보내 주세요.', '계속 안 되면 「우리 PC에서 되는지 점검」을 누르고, 결과를 복사해 전산 담당이나 만든 사람에게 보내 주세요.'])));
 }
 async function start() {
   sess?.cancel(); clearInterval(timer); const my = ++seq; show(box($('p', { textContent: 'QR을 만드는 중이에요…' })));
   try {
     const { lv } = await Sig.month(); if (my !== seq) return; const flag = ['', 's', 'd'][lv];
-    sess = await Net.host({ base: Sig.base(), flag, onqr: (u, ttl) => my === seq && qr(u, ttl, flag), onclaim: () => { if (my !== seq) return; clearInterval(timer); show(box($('h1', { textContent: '폰이 QR을 찍었어요. 잇는 중…' }), $('p', { class: 'lead', textContent: '보통 몇 초면 됩니다. 와이파이가 다르면 폰에 고르는 화면이 나와요.' }), $('div', { class: 'row' }, btn('그만두기', stop)))); }, onready: (P, num) => my === seq ? ask(P, num) : P.close(), onexpire: c => my === seq && (c ? fail() : over()) });
+    sess = await Net.host({ base: Sig.base(), flag, onqr: (u, ttl) => my === seq && qr(u, ttl, flag), onclaim: () => { if (my !== seq) return; clearInterval(timer); show(box($('h1', { textContent: '폰이 QR을 찍었어요. 잇는 중…' }), $('p', { class: 'lead', textContent: '보통 몇 초, 길면 15초쯤 걸립니다. 와이파이가 다르면 폰에 고르는 화면이 나와요.' }), $('div', { class: 'row' }, btn('그만두기', stop)))); }, onready: (P, num) => my === seq ? ask(P, num) : P.close(), onexpire: c => my === seq && (c ? fail() : over()) });
   } catch (e) { if (my === seq) show(box($('h1', { textContent: '연결 서버에 닿지 않아요' }), $('p', { textContent: '인터넷이 끊겼거나, 기관 보안 설정으로 막혔거나, 지금 쓰는 분이 많을 수 있어요.' }), $('div', { class: 'row' }, btn('다시 하기', start, 'p'), btn('연결 점검', () => { location.hash = 'check'; })))); }
 }
 const quiet = () => { clearInterval(timer); sess?.cancel(); sess = null; };

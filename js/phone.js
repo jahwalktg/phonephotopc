@@ -2,21 +2,23 @@ const $ = SD.$, app = document.getElementById('app'), show = (...k) => app.repla
 const btn = (t, f, c = '') => $('button', { class: 'btn big ' + c, type: 'button', textContent: t, onclick: f }), say = (h, ...p) => show(box($('h1', { textContent: h }), ...p.map(t => typeof t === 'string' ? $('p', { class: 'lead', textContent: t }) : t)));
 const CAP = 300 * 1048576; // 중계 한 번에 보낼 수 있는 합계
 let flag = '', used = 0, pipe, jpg = false, busy = false, acks = {}, lock; const again = 'PC 화면에서 새 QR을 만들어 다시 찍어 주세요.';
-/* 같은 와이파이로 안 이어졌을 때: 와이파이를 맞출지, 중계로 이을지 */
-const onask = bye => new Promise(ok => {
+/* 바로 안 이어졌을 때. same = 같은 인터넷인데 와이파이가 막은 것 → 묻지 않고 중계로. 아니면 와이파이를 맞출지 물음 */
+const onask = (at, bye) => new Promise(ok => {
+  if (at === 'same') { say('다른 길로 잇는 중이에요…', '와이파이는 맞게 연결됐어요. 이 와이파이가 기기끼리 바로 잇는 것을 막고 있어, 사진을 잠가서 중계로 보낼게요.'); return ok(true); }
   addEventListener('pagehide', bye, { once: true }); const pickOne = v => { removeEventListener('pagehide', bye); if (v) say('와이파이 없이 잇는 중이에요…', '이 화면을 켜 두세요.'); ok(v); };
-  say('같은 와이파이로 잇지 못했어요', '폰이 PC와 같은 공유기의 와이파이에 연결돼 있는지 봐 주세요. 와이파이로 이으면 더 빠르고, 사진이 서버를 거치지 않아요.',
+  say(at === 'diff' ? '폰이 PC와 다른 인터넷에 있는 것 같아요' : '같은 와이파이로 잇지 못했어요', (at === 'diff' ? 'LTE·5G이거나 다른 와이파이일 수 있어요. ' : '') + '폰이 PC와 같은 공유기의 와이파이에 연결돼 있는지 봐 주세요. 와이파이로 이으면 더 빠르고, 사진이 서버를 거치지 않아요.',
     $('div', { class: 'row' }, btn('와이파이 연결하고 다시 찍기', () => pickOne(false), 'p'), btn('와이파이 없이 잇기', () => pickOne(true))), $('p', { class: 'hint', textContent: '와이파이가 안 될 때 쓰세요. 사진을 폰에서 잠가 중계 서버로 보내고, PC가 받으면 바로 지워집니다.' }));
 });
-(async () => {
-  if (!location.hash) return say('QR로 들어와 주세요', again);
-  say('PC와 잇는 중이에요…', '10초쯤 걸려요. 이 화면을 켜 두세요.'); let r; const hash = location.hash; history.replaceState(null, '', location.pathname + location.search); // 열쇠를 주소에서 지움
+async function go(hash) {
+  if (!hash) return say('QR로 들어와 주세요', again);
+  say('PC와 잇는 중이에요…', '10초쯤 걸려요. 이 화면을 켜 두세요.'); let r; history.replaceState(null, '', location.pathname + location.search); // 열쇠를 주소에서 지움
   try { r = await Net.join(hash, { force: new URLSearchParams(location.search).has('relay'), onask }); }
-  catch (e) { if (e.code === 'w') return say('와이파이를 맞춘 뒤 다시 찍어 주세요', '폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); if (e.code === 'd') return say('같은 와이파이가 필요해요', '이번 달은 중계를 쉬고 있어요. 폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); return say(e.code === 409 ? '이미 쓴 QR이에요' : e.code === 410 ? '이제 쓸 수 없는 QR이에요' : 'PC와 잇지 못했어요', again); }
+  catch (e) { if (e.code === 'w') return say('와이파이를 맞춘 뒤 다시 찍어 주세요', '폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); if (e.code === 'd' && e.at === 'same') return say('이 와이파이에서는 바로 잇지 못해요', '와이파이가 기기끼리 잇는 것을 막고 있고, 이번 달은 중계를 쉬고 있어요. 폰 핫스팟을 켜서 PC를 거기에 연결하면 이을 수 있어요. ' + again); if (e.code === 'd') return say('같은 와이파이가 필요해요', '이번 달은 중계를 쉬고 있어요. 폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); return say(e.code === 409 ? '이미 쓴 QR이에요' : e.code === 410 ? '이제 쓸 수 없는 QR이에요' : 'PC와 잇지 못했어요', again); }
   pipe = r.pipe; flag = r.flag; pipe.onclose = () => { pipe = null; for (const k in acks) acks[k](false); say('연결이 끝났어요', '더 보내려면 ' + again); };
   pipe.onmsg = m => { if (typeof m !== 'string') return; const d = JSON.parse(m); if (d.t === 'go') pick(); else if (d.t === 'no') { pipe.onclose = null; pipe.close(); say('PC에서 「아니에요」를 눌렀어요', again); } else if (d.t === 'ok') acks[d.i]?.(true); };
   say('PC에도 이 숫자가 보이나요?', $('div', { class: 'num', textContent: r.num }), '같으면 PC에서 「맞아요」를 눌러 주세요.'); pipe.send('{"t":"hi"}').catch(() => {});
-})();
+}
+go(location.hash);
 function pick(msg) {
   const inp = $('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const a = [...inp.files]; if (a.length) send(a); } });
   const opt = (v, t, s) => $('label', { class: 'opt' }, $('input', { type: 'radio', name: 'k', checked: jpg === v, onchange: () => { jpg = v; } }), $('span', {}, t, $('small', { textContent: s })));
