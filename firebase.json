@@ -1,0 +1,1 @@
+{ "database": { "rules": "database.rules.json" }, "hosting": { "public": "_old", "rewrites": [{ "source": "**", "destination": "/index.html" }] } }

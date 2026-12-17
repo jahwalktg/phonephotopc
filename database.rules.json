@@ -1,0 +1,73 @@
+{
+ "rules": {
+  ".read": false,
+  ".write": false,
+  "r": {
+   "$id": {
+    ".read": "$id.length === 22",
+    ".write": "$id.length === 22 && data.exists() && !newData.exists()",
+    "born": {
+     ".write": "$id.length === 22 && !data.exists()",
+     ".validate": "newData.val() === now"
+    },
+    "offer": {
+     ".write": "!data.exists() && newData.exists()",
+     ".validate": "newData.isString() && newData.val().length < 60000 && newData.parent().child('born').val() > now - 300000"
+    },
+    "claimed": {
+     ".write": "!data.exists() && newData.exists() && data.parent().child('offer').exists() && data.parent().child('born').val() > now - 300000",
+     ".validate": "newData.val() === true"
+    },
+    "answer": {
+     ".write": "!data.exists() && newData.exists() && data.parent().child('claimed').exists()",
+     ".validate": "newData.isString() && newData.val().length < 60000"
+    },
+    "relay": {
+     ".write": "!data.exists() && newData.exists() && data.parent().child('answer').exists()",
+     ".validate": "newData.val() === true"
+    },
+    "gone": {
+     ".write": "data.parent().child('claimed').exists()",
+     ".validate": "newData.val() === now"
+    },
+    "ack": {
+     "$s": {
+      ".write": "data.parent().parent().child('relay').exists()",
+      ".validate": "newData.isNumber() && ($s === 'pc' || $s === 'ph')"
+     }
+    },
+    "box": {
+     "$s": {
+      "$n": {
+       ".write": "data.parent().parent().parent().child('relay').exists() && data.parent().parent().parent().child('born').val() > now - 3600000",
+       ".validate": "($s === 'pc' || $s === 'ph') && $n.matches(/^[0-9]{8}$/) && newData.isString() && newData.val().length < 700000"
+      }
+     }
+    },
+    "$other": {
+     ".validate": false
+    }
+   }
+  },
+  "stat": {
+   ".read": true,
+   "$d": {
+    "direct": {
+     ".write": "$d === '' + ((now + 32400000) - (now + 32400000) % 86400000) / 86400000 && newData.exists()",
+     ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 1"
+    },
+    "relay": {
+     ".write": "$d === '' + ((now + 32400000) - (now + 32400000) % 86400000) / 86400000 && newData.exists()",
+     ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 1"
+    },
+    "mb": {
+     ".write": "$d === '' + ((now + 32400000) - (now + 32400000) % 86400000) / 86400000 && newData.exists()",
+     ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 5000"
+    },
+    "$other": {
+     ".validate": false
+    }
+   }
+  }
+ }
+}
