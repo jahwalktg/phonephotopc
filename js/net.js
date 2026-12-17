@@ -9,7 +9,12 @@ const Net = (() => {
   /* 두 기기의 바깥 주소(IPv4)를 견줌: same 같은 인터넷 · diff 다른 인터넷(LTE 등) · '' 모름 */
   const outer = s => new Set([...s.matchAll(/a=candidate:\S+ \d+ \S+ \d+ (\d+\.\d+\.\d+\.\d+) \d+ typ srflx/g)].map(m => m[1]));
   const where = (a, b) => { const x = outer(a), y = outer(b); return !x.size || !y.size ? '' : [...x].some(i => y.has(i)) ? 'same' : 'diff'; };
-  const gathered = pc => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+  /* 주소 모으기: 바깥 주소(IPv4)를 얻으면 0.3초만 더 보고 끝냄(아이폰은 다 모았다는 신호가 늦을 수 있다), 못 얻으면 3초까지 */
+  const gathered = pc => new Promise(ok => {
+    let g; const t = setTimeout(() => end(), 3000), end = () => { clearTimeout(t); clearTimeout(g); ok(); };
+    const look = () => { if (pc.iceGatheringState === 'complete') end(); else if (!g && outer(pc.localDescription?.sdp || '').size) g = setTimeout(end, 300); };
+    pc.addEventListener('icegatheringstatechange', look); pc.addEventListener('icecandidate', look); look();
+  });
 
   /* 이어진 통로: send(글|바이트) · onmsg · onclose · chunk · kind */
   function direct(pc, dc) {
@@ -65,7 +70,7 @@ const Net = (() => {
     const pc = new RTCPeerConnection({ iceServers: ICE }), ch = new Promise(ok => { pc.ondatachannel = e => { const d = e.channel; d.readyState === 'open' ? ok(d) : d.onopen = () => ok(d); }; });
     await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
     const answer = pc.localDescription.sdp; if (force) pc.close(); await S.answer(id, b64(seal(te.encode(answer), key))); const num = digits(offer, answer);
-    const dc = force ? null : await Promise.race([ch, sleep(where(offer, answer) === 'same' ? 7000 : 10000), new Promise(no => { pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') no(null); }; })]);
+    const dc = force ? null : await Promise.race([ch, sleep(where(offer, answer) === 'same' ? 4000 : 10000), new Promise(no => { pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') no(null); }; })]);
     if (dc) { S.direct(id, 'ph'); return { pipe: direct(pc, dc), num, flag }; }
     // 안 이어지면: 같은 인터넷인데 막힌 것이면 바로 중계로, 아니면 폰에서 물어본다(d = 이번 달 중계 쉼)
     pc.close(); const at = where(offer, answer); if (!force && (flag === 'd' || !await onask(at, () => S.close(id)))) { S.close(id); throw Object.assign(new Error('nodirect'), { code: flag === 'd' ? 'd' : 'w', at }); }

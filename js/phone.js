@@ -11,7 +11,7 @@ const onask = (at, bye) => new Promise(ok => {
 });
 async function go(hash) {
   if (!hash) return say('QR로 들어와 주세요', again);
-  say('PC와 잇는 중이에요…', '10초쯤 걸려요. 이 화면을 켜 두세요.'); let r; history.replaceState(null, '', location.pathname + location.search); // 열쇠를 주소에서 지움
+  say('PC와 잇는 중이에요…', '보통 몇 초, 길면 10초쯤 걸려요. 이 화면을 켜 두세요.'); let r; history.replaceState(null, '', location.pathname + location.search); // 열쇠를 주소에서 지움
   try { r = await Net.join(hash, { force: new URLSearchParams(location.search).has('relay'), onask }); }
   catch (e) { if (e.code === 'w') return say('와이파이를 맞춘 뒤 다시 찍어 주세요', '폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); if (e.code === 'd' && e.at === 'same') return say('이 와이파이에서는 바로 잇지 못해요', '와이파이가 기기끼리 잇는 것을 막고 있고, 이번 달은 중계를 쉬고 있어요. 폰 핫스팟을 켜서 PC를 거기에 연결하면 이을 수 있어요. ' + again); if (e.code === 'd') return say('같은 와이파이가 필요해요', '이번 달은 중계를 쉬고 있어요. 폰을 PC와 같은 공유기의 와이파이에 연결하고, ' + again); return say(e.code === 409 ? '이미 쓴 QR이에요' : e.code === 410 ? '이제 쓸 수 없는 QR이에요' : 'PC와 잇지 못했어요', again); }
   pipe = r.pipe; flag = r.flag; pipe.onclose = () => { pipe = null; for (const k in acks) acks[k](false); say('연결이 끝났어요', '더 보내려면 ' + again); };
