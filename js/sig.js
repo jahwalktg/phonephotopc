@@ -8,6 +8,8 @@ const mkSig = name => {
     base: () => new URL('p/', location.href).href.split('#')[0].split('?')[0],
     count(k, n) { if (n > 0) db.ref(`stat/${Math.floor((Date.now() + 324e5) / 864e5)}/${k}`).set(firebase.database.ServerValue.increment(n)).catch(() => { }); }, // 횟수·용량 합계만
     async stats() { db.goOnline(); const n = new Date(Date.now() + 324e5), a = Math.floor(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) / 864e5), v = (await limit(db.ref('stat').orderByKey().startAt(String(a)).get())).val() || {}; return Object.keys(v).sort().map(k => ({ day: new Date(k * 864e5).toISOString().slice(5, 10).replace('-', '. ') + '.', ...v[k] })); },
+    /* 이번 달 중계량(GB, 어림)과 단계: 0 보통 · 1 줄여서 중계(7GB~) · 2 중계 쉼(9GB~). 못 읽으면 보통 */
+    async month() { try { const gb = (await this.stats()).reduce((s, r) => s + (r.mb || 0), 0) * 1.35 / 1024; return { gb, lv: gb >= 9 ? 2 : gb >= 7 ? 1 : 0 }; } catch { return { gb: 0, lv: 0 }; } },
     end: () => app.delete().catch(() => { }),
     async ping() { db.goOnline(); const t = performance.now(); try { await limit(db.ref('stat/0').get(), 10000); return Math.round(performance.now() - t); } catch { return null; } },
     async create(id, box) { db.goOnline(); await limit(room(id).update({ born: T, offer: box })); room(id).onDisconnect().remove(); return TTL; },

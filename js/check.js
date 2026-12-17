@@ -9,8 +9,8 @@ async function check() {
   if (a === 'no') { b = r2('no', '브라우저 문제로 살피지 못했어요'); c = r3('no', '브라우저 문제로 살피지 못했어요'); d = r4('no', '브라우저 문제로 살피지 못했어요'); }
   else {
     const ms = await Sig.ping(); b = ms != null ? r2('ok', `응답 ${ms}ms`) : r2('no', '이 인터넷에서 막혀 있거나 서버가 쉬고 있어요'); if (my !== seq) return;
-    const k = await Net.probe(); c = k ? r3('ok', '밖에 있는 폰(LTE)과도 바로 이어 볼 수 있어요') : r3('mid', '같은 네트워크가 아니면 중계로 넘어갑니다'); if (my !== seq) return;
-    if (b === 'ok') { const s = await Net.loop(); d = s ? r4('ok', `가상 자료 1MB를 ${s.toFixed(1)}초에 보내고 받았어요`) : r4('no', '보낸 자료가 돌아오지 않았어요'); } else d = r4('no', '연결 서버에 닿지 않아 살피지 못했어요');
+    const k = await Net.probe(); c = k ? r3('ok', '밖에 있는 폰(LTE)과도 바로 이어 볼 수 있어요') : r3('mid', '폰을 같은 와이파이에 연결하면 이어 볼 수 있어요'); if (my !== seq) return;
+    if (b === 'ok') { const m = await Sig.month(); if (my !== seq) return; if (m.lv === 2) d = r4('mid', '이번 달은 쉬는 중이에요. 폰을 같은 와이파이에 연결해 쓰세요'); else { const s = await Net.loop(); d = s ? r4('ok', `가상 자료 1MB를 ${s.toFixed(1)}초에 보내고 받았어요`) : r4('no', '보낸 자료가 돌아오지 않았어요'); } } else d = r4('no', '연결 서버에 닿지 않아 살피지 못했어요');
   }
   if (my !== seq) return; const good = a === 'ok' && b === 'ok' && d === 'ok', some = a === 'ok' && b === 'ok';
   ver.textContent = good ? '이 PC에서 쓸 수 있어요' : some ? '같은 와이파이의 폰이면 될 수 있어요' : '지금은 이 PC에서 쓰기 어려워요';
@@ -22,8 +22,8 @@ async function usage() {
   quiet(); const my = ++seq; show(box($('p', { textContent: '불러오는 중이에요…' })));
   let rows; try { rows = await Sig.stats(); } catch { if (my === seq) show(box($('h1', { textContent: '사용량을 불러오지 못했어요' }), $('div', { class: 'row' }, btn('다시 하기', usage, 'p')))); return; } if (my !== seq) return;
   const sum = k => rows.reduce((s, r) => s + (r[k] || 0), 0), gb = sum('mb') * 1.35 / 1024, p = gb / 10, f = n => n.toLocaleString('ko-KR');
-  show(box($('h1', { textContent: '이번 달 사용량' }), $('p', { class: 'ver', textContent: p < .7 ? '넉넉해요' : p < 1 ? '한도에 가까워요. 만든 사람에게 알려 주세요' : '무료 한도를 넘었을 수 있어요' }), $('div', { class: 'bar' }, $('i', { style: `width:${Math.min(100, p * 100)}%` })),
-    $('p', { textContent: `중계에 쓴 양 약 ${gb.toFixed(2)}GB / 무료 한도 월 10GB` }), $('p', { class: 'hint', textContent: '바로 이어진 사진은 한도를 쓰지 않습니다. 어림한 값이며 정확한 양은 Firebase 관리 화면에서 봅니다.' }),
+  show(box($('h1', { textContent: '이번 달 사용량' }), $('p', { class: 'ver', textContent: p < .7 ? '넉넉해요' : p < .9 ? '중계할 때 사진을 줄여 보내는 중이에요' : '중계를 쉬고 있어요. 같은 와이파이에서는 됩니다' }), $('div', { class: 'bar' }, $('i', { style: `width:${Math.min(100, p * 100)}%` })),
+    $('p', { textContent: `중계에 쓴 양 약 ${gb.toFixed(2)}GB / 무료 한도 월 10GB` }), $('p', { class: 'stat', textContent: '7GB부터는 중계할 때 사진을 줄여 보내고, 9GB부터는 다음 달까지 중계를 쉽니다. 바로 잇기는 계속 됩니다.' }), $('p', { class: 'hint', textContent: '바로 이어진 사진은 한도를 쓰지 않습니다. 어림한 값이며 정확한 양은 Firebase 관리 화면에서 봅니다.' }),
     $('table', { class: 'us' }, $('tr', {}, ...['날짜', '바로 이음', '중계', '중계 용량'].map(t => $('th', { textContent: t }))), ...rows.slice().reverse().map(r => $('tr', {}, ...[r.day, f(r.direct || 0) + '번', f(r.relay || 0) + '번', f(r.mb || 0) + 'MB'].map(t => $('td', { textContent: t })))), $('tr', {}, ...['합계', f(sum('direct')) + '번', f(sum('relay')) + '번', f(sum('mb')) + 'MB'].map(t => $('th', { textContent: t })))),
     $('div', { class: 'row' }, btn('처음으로', () => { location.hash = ''; first(); }))));
 }

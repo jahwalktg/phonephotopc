@@ -1,4 +1,4 @@
-/* 두 기기 잇기: ① 기기끼리 바로(WebRTC) → 안 되면 ② 잠근 채 중계. 열쇠는 QR(# 뒤)에만 있고 서버로 가지 않는다 */
+/* 두 기기 잇기: ① 기기끼리 바로(WebRTC, 같은 와이파이 권장) → 안 되면 폰에서 물어보고 ② 잠근 채 중계. 열쇠는 QR(# 뒤)에만 있고 서버로 가지 않는다 */
 const Net = (() => {
   const te = new TextEncoder(), td = new TextDecoder(), ICE = [{ urls: 'stun:stun.l.google.com:19302' }], sleep = t => new Promise(r => setTimeout(r, t));
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -41,30 +41,32 @@ const Net = (() => {
   }
 
   /* PC: QR을 만들고 폰을 기다림 */
-  async function host({ base, test, onqr, onclaim, onready, onexpire }) {
+  async function host({ base, test, flag = '', onqr, onclaim, onready, onexpire }) {
     const key = nacl.randomBytes(32), id = b64(nacl.randomBytes(16)), pc = new RTCPeerConnection({ iceServers: ICE }), dc = pc.createDataChannel('photo'); let stop = false, done = false;
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); const offer = pc.localDescription.sdp;
     const ttl = await Sig.create(id, b64(seal(te.encode(offer), key))); if (stop) return;
-    onqr(`${base}#${id}.${b64(key)}`, ttl); let answer = '', claimed = false, off = null;
+    onqr(`${base}#${id}.${b64(key)}${flag && '.' + flag}`, ttl); let answer = '', claimed = false, off = null;
     const fin = (kind) => { if (done || stop) return; done = true; off?.(); const P = kind === 'direct' ? direct(pc, dc) : relay(id, 'pc', key); if (kind !== 'direct') pc.close(); if (!test) Sig.count(kind, 1); if (kind === 'direct') Sig.direct(id, 'pc'); onready(P, digits(offer, answer)); };
     dc.binaryType = 'arraybuffer'; dc.onmessage = () => fin('direct'); // 폰이 첫 인사를 보낸 길만 따른다(두 길이 엇갈리지 않게)
     off = Sig.watch(id, async r => {
       if (done || stop) return; if (r.claimed && !claimed) { claimed = true; onclaim(); }
       if (r.answer && !answer) { answer = td.decode(open(un(r.answer), key)); await pc.setRemoteDescription({ type: 'answer', sdp: answer }); }
       if (r.relay && answer) fin('relay');
-    }, () => { if (done || stop) return; stop = true; pc.close(); onexpire(); });
+    }, () => { if (done || stop) return; stop = true; pc.close(); onexpire(claimed); });
     return { cancel() { if (done) return; stop = true; off(); pc.close(); Sig.close(id); } };
   }
   /* 폰: QR 주소로 들어옴 */
-  async function join(hash, { force, onstep, S = Sig }) {
-    const [id, k] = hash.replace(/^#/, '').split('.'); const key = un(k || ''); if (key.length !== 32) throw new Error('key');
+  async function join(hash, { force, onask, S = Sig }) {
+    const [id, k, flag = ''] = hash.replace(/^#/, '').split('.'); const key = un(k || ''); if (key.length !== 32) throw new Error('key');
     const offer = td.decode(open(un(await S.claim(id)), key));
     const pc = new RTCPeerConnection({ iceServers: ICE }), ch = new Promise(ok => { pc.ondatachannel = e => { const d = e.channel; d.readyState === 'open' ? ok(d) : d.onopen = () => ok(d); }; });
     await pc.setRemoteDescription({ type: 'offer', sdp: offer }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
     const answer = pc.localDescription.sdp; if (force) pc.close(); await S.answer(id, b64(seal(te.encode(answer), key))); const num = digits(offer, answer);
-    const dc = force ? null : await Promise.race([ch, sleep(12000)]);
-    if (dc) { S.direct(id, 'ph'); return { pipe: direct(pc, dc), num }; }
-    onstep?.('다른 길로 잇는 중이에요…'); pc.close(); await S.relay(id); return { pipe: relay(id, 'ph', key, S), num };
+    const dc = force ? null : await Promise.race([ch, sleep(10000)]);
+    if (dc) { S.direct(id, 'ph'); return { pipe: direct(pc, dc), num, flag }; }
+    // 같은 와이파이로 안 이어지면 폰에서 물어본다(d = 이번 달 중계 쉼)
+    pc.close(); if (!force && (flag === 'd' || !await onask(() => S.close(id)))) { S.close(id); throw Object.assign(new Error('nodirect'), { code: flag === 'd' ? 'd' : 'w' }); }
+    await S.relay(id); return { pipe: relay(id, 'ph', key, S), num, flag };
   }
   /* 점검: 밖에서 보이는 주소를 얻는가(= 다른 망과 바로 이을 수 있는가) */
   async function probe() { const pc = new RTCPeerConnection({ iceServers: ICE }); let hit = false; pc.onicecandidate = e => { if (e.candidate && / typ srflx /.test(e.candidate.candidate)) hit = true; }; pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); pc.close(); return hit; }
@@ -77,7 +79,7 @@ const Net = (() => {
         const end = new Promise(ok => { A.onmsg = m => { for (let i = 0; i < m.length; i += 997) if (m[i] !== d[got + i]) good = false; got += m.length; if (got >= n) ok(); }; });
         for (let o = 0; o < n; o += B.chunk) await B.send(d.subarray(o, o + B.chunk)); await end; return good && got === n ? Math.max(.1, (performance.now() - t) / 1000) : 0;
       })()]);
-    } catch (e) { console.warn('loop', e); return 0; } finally { H?.cancel(); A?.close(); await sleep(300); S.end(); }
+    } catch (e) { console.warn('loop', e); return 0; } finally { Sig.count('mb', 1); H?.cancel(); A?.close(); await sleep(300); S.end(); }
   }
   return { host, join, probe, loop };
 })();
