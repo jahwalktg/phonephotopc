@@ -1,6 +1,6 @@
 # 화면 두 장(index.html · p/index.html)을 만든다. 고친 뒤 이것을 돌리고 git push
 import pathlib, time
-R = pathlib.Path(__file__).parent; v = str(int(time.time())); U = 'https://jahwalktg.github.io/jahwal-handoff/'
+R = pathlib.Path(__file__).parent; v = str(int(time.time())); U = 'https://jahwalktg.github.io/phonephotopc/'
 T = '폰 사진 바로 받기'; DESC = '폰에 있는 사진을 PC로 바로 옮겨요. 앱 설치도 로그인도 없이, 같은 와이파이에서 PC의 QR을 폰으로 찍고 사진을 고르면 끝. 받은 자리에서 용량 줄이기·PDF 묶기까지.'
 CFG = '<script>const FBCFG={apiKey:"AIzaSyA4FybE6nJUv9Z6LTqc_v4QW7DgqsU1s3k",projectId:"photo-handoff-ktg",appId:"1:550707004236:web:67de3a27a8b4aa946045e9",databaseURL:"https://photo-handoff-ktg-default-rtdb.asia-southeast1.firebasedatabase.app"}</script>'
 def js(b, *n): return ''.join(f'<script src="{b}js/{x}.js?v={v}"></script>' if x != 'CFG' else CFG for x in n)
